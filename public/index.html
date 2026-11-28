@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2e9">
+  <title>Flipbook — your reading room</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="library">
+    <header>
+      <a class="brand" href="#" aria-label="Flipbook library">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M5 7.5c4.2-.8 7.8.1 11 2.8v15c-3.2-2.7-6.8-3.6-11-2.8v-15Z" />
+            <path d="M27 7.5c-4.2-.8-7.8.1-11 2.8v15c3.2-2.7 6.8-3.6 11-2.8v-15Z" />
+          </svg>
+        </span>
+        <span class="brand-name">flipbook<span>.</span></span>
+      </a>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="search" type="search" placeholder="Find a book" aria-label="Search titles">
+        <kbd>/</kbd>
+      </label>
+    </header>
+
+    <section class="intro" aria-labelledby="welcome">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span> YOUR PERSONAL LIBRARY</p>
+        <h1 id="welcome">A little room<br>for big ideas.</h1>
+        <p class="intro-copy">Keep your favorite pages close. Your books stay right here on your device.</p>
+      </div>
+      <div class="intro-art" aria-hidden="true">
+        <span class="sun"></span>
+        <span class="art-book art-book-back"></span>
+        <span class="art-book art-book-front"><i></i><i></i><i></i></span>
+        <span class="art-leaf"></span>
+      </div>
+    </section>
+
+    <label id="drop">
+      <input id="file" type="file" accept="application/pdf,.pdf" multiple>
+      <span class="upload-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
+      </span>
+      <span class="drop-copy"><strong>Add to your shelf</strong><span>Drop PDFs here, or choose from your device</span></span>
+      <span class="choose-button">Choose PDFs <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+      <span class="limit">PDF · up to 100 MB each</span>
+      <progress id="progress" max="1" hidden></progress>
+    </label>
+    <p id="message" role="status"></p>
+
+    <div class="shelf-heading">
+      <div><p class="eyebrow">THE COLLECTION</p><h2>Your shelf</h2></div>
+      <span class="shelf-rule" aria-hidden="true"></span>
+    </div>
+    <ul id="shelf"></ul>
+    <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16 5v4.3c0 3.8-2.5 6.4-6 8.2-3.5-1.8-6-4.4-6-8.2V5l6-2.5Z"/><path d="m7.5 9.8 1.7 1.7 3.5-3.7"/></svg> Your PDFs are stored locally. Only add files you have the right to use.</p>
+  </main>
+
+  <section id="reader" hidden>
+    <div class="bar" id="topbar">
+      <button id="back" class="back-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg><span>Library</span></button>
+      <span id="title"></span>
+      <span class="group">
+        <button id="thumbsToggle" aria-controls="thumbs" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="7" rx="1"/><rect x="14" y="4" width="6" height="7" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>Pages</span></button>
+        <button id="bookmarkToggle" aria-label="Bookmark this page" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z"/></svg><span>Bookmark</span></button>
+        <button id="videoToggle" aria-label="Add a YouTube video to a page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="m10.5 9.5 4 2.5-4 2.5v-5Z"/></svg><span>Video</span></button>
+        <button id="notesToggle" aria-controls="savedPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>Saved</span></button>
+        <button id="mode"></button>
+        <button id="full"></button>
+      </span>
+    </div>
+    <div id="main">
+      <nav id="thumbs" aria-label="Page thumbnails" hidden></nav>
+      <div id="stage"><div id="zoom"><div id="book"></div></div></div>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="selectionTools" class="selection-tools" hidden>
+      <button id="highlightSelection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 8-8 4 4-8 8H4v-4Zm9-9 2-2 4 4-2 2M4 21h16"/></svg><span>Highlight</span></button>
+      <button id="noteSelection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h5m-1 7 3-3"/></svg><span>Add note</span></button>
+    </div>
+    <aside id="savedPanel" aria-label="Bookmarks and notes" hidden>
+      <div class="panel-heading">
+        <div><p class="eyebrow">YOUR READING</p><h2>Saved for later</h2></div>
+        <button id="closeSaved" aria-label="Close saved items"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <section class="saved-section">
+        <h3>Bookmarks</h3>
+        <ul id="bookmarkList" class="saved-list"></ul>
+      </section>
+      <section class="saved-section">
+        <h3>Videos</h3>
+        <ul id="videoList" class="saved-list"></ul>
+      </section>
+      <section class="saved-section">
+        <h3>Highlights &amp; notes</h3>
+        <ul id="annotationList" class="saved-list"></ul>
+      </section>
+    </aside>
+    <div class="bar" id="bottombar">
+      <span class="group page-controls">
+        <button id="first" aria-label="First page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-13-7 6 7 6M6 5v14"/></svg></button>
+        <button id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <form id="goto">
+          <input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Go to page">
+          <span id="counter"></span>
+        </form>
+        <button id="next" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <button id="last" aria-label="Last page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l7 6-7 6m12-13v14"/></svg></button>
+      </span>
+      <span class="group zoom-controls">
+        <button id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button id="zoomReset" aria-label="Reset zoom">100%</button>
+        <button id="zoomIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-7-7h14"/></svg></button>
+      </span>
+    </div>
+  </section>
+  <dialog id="videoDialog">
+    <form id="videoForm">
+      <p class="eyebrow">PLAY IT ON THE PAGE</p>
+      <h2>Add a YouTube video</h2>
+      <label for="videoUrl">YouTube link</label>
+      <input id="videoUrl" type="text" inputmode="url" autocomplete="off" required placeholder="https://www.youtube.com/watch?v=...">
+      <label for="videoPage">On page</label>
+      <input id="videoPage" type="number" min="1" step="1" required>
+      <p class="dialog-hint">The player appears in the middle of the page. Drag its top bar to move it and its corners to resize it, for example to fit an empty space.</p>
+      <div class="dialog-actions">
+        <button id="cancelVideo" type="button">Cancel</button>
+        <button class="save-note" type="submit">Add video</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="noteDialog">
+    <form id="noteForm">
+      <p class="eyebrow">A THOUGHT TO KEEP</p>
+      <h2 id="noteHeading">Add a note</h2>
+      <blockquote id="noteQuote"></blockquote>
+      <label for="noteInput">Your note</label>
+      <textarea id="noteInput" rows="4" maxlength="5000" required placeholder="Write a thought about this passage…"></textarea>
+      <div class="dialog-actions">
+        <button id="cancelNote" type="button">Cancel</button>
+        <button class="save-note" type="submit">Save note</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
