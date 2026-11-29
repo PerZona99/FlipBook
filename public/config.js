@@ -17,7 +17,7 @@ export const firebaseConfig = {
 
 // Google Cloud console > APIs & Services > Credentials > OAuth 2.0 Client IDs (type: Web application).
 // Use a client from the SAME Google Cloud project as your Firebase project.
-export const GOOGLE_CLIENT_ID = '115175629895-k8oonm5apa4vaud3mfl4o0bbgliokpst.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID = '879436049099-sis4g73eo4c5icmtpf1rjh94nnb1solt.apps.googleusercontent.com';
 
 // Name of the folder created in each reader's own Google Drive.
 export const DRIVE_FOLDER_NAME = 'Flipbook';
