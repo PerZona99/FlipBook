@@ -13,6 +13,15 @@ page-turning books with bookmarks, highlights, notes and YouTube videos. Book de
 4. Push to Git and import the repo in Vercel (no build command; `vercel.json` sets the output folder to `public`).
 5. Add your Vercel address in both places from step 3 (domain only in Firebase; `https://...` in Google Cloud).
 
+## Sharing
+
+- On the shelf, click **Share** under a book to make links. A book can have up to 20, each with its own name and a Revoke button.
+- Visitors open `https://your-site/#s/<token>`. They do not sign in. They can read the book, play its videos and download the PDF.
+  Your bookmarks, highlights and notes are not shared.
+- Creating the first link lets "anyone with the link" read that PDF in your Google Drive; revoking the last link turns that off.
+- A revoked link stops working at once, but a visitor who already opened it could still use the Drive file address until the last link is revoked.
+- Needs `DRIVE_API_KEY` in `public/config.js` (see the comments there) and the updated `firestore.rules`.
+
 ## How it works
 
 - Sign-in, Drive and Firestore all run in the browser. Nothing sensitive is stored on Vercel.

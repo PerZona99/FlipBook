@@ -20,7 +20,35 @@ service cloud.firestore {
         && (!('annotations' in request.resource.data)
             || (request.resource.data.annotations is list && request.resource.data.annotations.size() <= 2000))
         && (!('videos' in request.resource.data)
-            || (request.resource.data.videos is list && request.resource.data.videos.size() <= 200));
+            || (request.resource.data.videos is list && request.resource.data.videos.size() <= 200))
+        && (!('shares' in request.resource.data)
+            || (request.resource.data.shares is list && request.resource.data.shares.size() <= 20));
+    }
+
+    // Share links. The link token is the document name: anyone who has the exact token can read it,
+    // but nobody can list or search the collection.
+    match /shares/{token} {
+      allow get: if true;
+
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && validShare();
+
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && validShare();
+
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    function validShare() {
+      let d = request.resource.data;
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.driveFileId is string && d.driveFileId.size() <= 200
+        && d.bookId is string && d.bookId.size() <= 100
+        && (!('videos' in d) || (d.videos is list && d.videos.size() <= 200))
+        && (!('cover' in d) || (d.cover is string && d.cover.size() <= 150000));
     }
   }
 }

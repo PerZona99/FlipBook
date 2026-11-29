@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildViews, viewIndexOf } from '../public/spreads.js';
 import { clampView, zoomAt } from '../public/zoom.js';
+import { newToken, isToken, parseShareHash, shareUrl } from '../public/share.js';
 import { parseYouTube, defaultRect, moveRect, resizeRect, embedUrl } from '../public/video.js';
 
 const flat = (n, d) => buildViews(n, d).map((v) => [v.left, v.right]);
@@ -58,4 +59,15 @@ test('video rectangles stay on the page and corners resize from the opposite cor
   const nw = resizeRect(start, 'nw', -0.1, -0.1);
   assert.deepEqual([nw.x.toFixed(2), nw.y.toFixed(2), nw.width.toFixed(2)], ['0.10', '0.10', '0.50']);
   assert.ok(resizeRect(start, 'se', -5, -5).width >= 0.08);
+});
+
+test('share tokens are long, unique and URL-safe, and links round-trip', () => {
+  const tokens = new Set(Array.from({ length: 200 }, newToken));
+  assert.equal(tokens.size, 200);
+  for (const token of tokens) { assert.ok(isToken(token)); assert.equal(token.length, 32); }
+  const token = newToken();
+  assert.equal(parseShareHash(new URL(shareUrl('https://site.example/', token)).hash), token);
+  for (const bad of ['', '#', '#s/', '#s/short', '#s/has space-has space-has space', '#abc', '#s/../../x']) {
+    assert.equal(parseShareHash(bad), null, bad);
+  }
 });

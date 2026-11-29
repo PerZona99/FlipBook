@@ -3,9 +3,10 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithCredential, GoogleAuthProvider, signOut }
   from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc }
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch }
   from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
-import { firebaseConfig, GOOGLE_CLIENT_ID, DRIVE_FOLDER_NAME } from './config.js';
+import { firebaseConfig, GOOGLE_CLIENT_ID, DRIVE_API_KEY, DRIVE_FOLDER_NAME } from './config.js';
+import { newToken, isToken } from './share.js';
 
 const SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.file';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -13,6 +14,10 @@ const SAVE_TIMEOUT_MS = 10000;
 
 export const isConfigured = () =>
   ![firebaseConfig.apiKey, firebaseConfig.projectId, GOOGLE_CLIENT_ID].some((value) => value.includes('YOUR_'));
+
+export const isSharingConfigured = () => !DRIVE_API_KEY.includes('YOUR_');
+
+const shareCache = new Map(); // book id -> [{ token, label, createdAt }]
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -63,7 +68,18 @@ export const store = {
 
   /** Firestore keeps waiting when offline, so give up after a while; the reader then keeps the change locally. */
   update(id, patch) {
-    return withTimeout(updateDoc(doc(books(), id), patch), SAVE_TIMEOUT_MS);
+    return withTimeout((async () => {
+      await updateDoc(doc(books(), id), patch);
+      // Shared copies show the title and videos, so they follow the book.
+      const links = shareCache.get(id) ?? [];
+      const visible = {};
+      for (const key of ['title', 'videos']) if (key in patch) visible[key] = patch[key];
+      if (links.length && Object.keys(visible).length) {
+        const batch = writeBatch(db);
+        for (const link of links) batch.update(doc(db, 'shares', link.token), visible);
+        await batch.commit();
+      }
+    })(), SAVE_TIMEOUT_MS);
   },
 
   async add(file, title, coverBlob, onProgress) {
@@ -85,12 +101,89 @@ export const store = {
       try { await driveFetch(`${DRIVE}/files/${book.driveFileId}`, { method: 'DELETE' }); }
       catch (err) { if (!/404/.test(err.message)) throw err; } // already gone from Drive is fine
     }
-    await deleteDoc(doc(books(), book.id));
+    const batch = writeBatch(db);
+    for (const link of shareCache.get(book.id) ?? []) batch.delete(doc(db, 'shares', link.token));
+    batch.delete(doc(books(), book.id));
+    await batch.commit();
+    shareCache.delete(book.id);
+  },
+
+  // Sharing -----------------------------------------------------------------
+
+  sharesOf(bookId) { return [...(shareCache.get(bookId) ?? [])]; },
+
+  /** Makes a new link. The first link also lets "anyone with the link" read the PDF in Drive. */
+  async createShare(bookId, label) {
+    if (!isSharingConfigured()) throw new Error('Sharing needs DRIVE_API_KEY in public/config.js.');
+    const book = await store.get(bookId);
+    if (!book) throw new Error('That book no longer exists.');
+    const existing = shareCache.get(bookId) ?? [];
+    if (existing.length >= 20) throw new Error('A book can have up to 20 links. Revoke one first.');
+    const opened = !existing.length;
+    if (opened) {
+      await driveFetch(`${DRIVE}/files/${book.driveFileId}/permissions`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }),
+      });
+    }
+    const entry = { token: newToken(), label: label.trim().slice(0, 80), createdAt: new Date().toISOString() };
+    const shares = [...existing, entry];
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'shares', entry.token), {
+        ownerUid: auth.currentUser.uid, bookId, title: book.title, driveFileId: book.driveFileId,
+        videos: book.videos ?? [], cover: book.cover ?? '', label: entry.label, createdAt: entry.createdAt,
+      });
+      batch.update(doc(books(), bookId), { shares });
+      await batch.commit();
+    } catch (err) {
+      if (opened) await stopLinkAccess(book.driveFileId);
+      throw err;
+    }
+    shareCache.set(bookId, shares);
+    return entry;
+  },
+
+  /** Stops one link. When the last link goes, the PDF stops being readable by link in Drive. */
+  async revokeShare(bookId, token) {
+    const book = await store.get(bookId);
+    if (!book) return;
+    const shares = (shareCache.get(bookId) ?? []).filter((link) => link.token !== token);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'shares', token));
+    batch.update(doc(books(), bookId), { shares });
+    await batch.commit();
+    shareCache.set(bookId, shares);
+    if (!shares.length) await stopLinkAccess(book.driveFileId);
+  },
+
+  /** What a visitor with a link may see: no sign-in needed. Returns null if the link is not active. */
+  async getShared(token) {
+    if (!isToken(token)) return null;
+    const snapshot = await getDoc(doc(db, 'shares', token));
+    if (!snapshot.exists()) return null;
+    const data = snapshot.data();
+    return {
+      id: data.bookId, title: data.title, driveFileId: data.driveFileId,
+      videos: data.videos ?? [], cover: data.cover ?? '', viewer: true, shareToken: token,
+    };
+  },
+
+  /** The whole PDF as a file to save. Works for owners and for visitors with a link. */
+  async downloadBlob(book) {
+    const source = await store.pdfSource(book);
+    const res = await fetch(source.url, { headers: source.httpHeaders });
+    if (!res.ok) throw new Error(`Download failed (Drive ${res.status})`);
+    return res.blob();
   },
 
   /** What pdf.js needs to download the PDF from the reader's Drive. */
   async pdfSource(book) {
     if (!book.driveFileId) throw new Error('This book has no file in Google Drive.');
+    if (book.viewer) {
+      if (!isSharingConfigured()) throw new Error('Sharing is not set up on this site yet.');
+      return { url: `${DRIVE}/files/${book.driveFileId}?alt=media&key=${DRIVE_API_KEY}`, httpHeaders: {} };
+    }
     const access = await accessToken();
     return { url: `${DRIVE}/files/${book.driveFileId}?alt=media`, httpHeaders: { Authorization: `Bearer ${access}` } };
   },
@@ -102,7 +195,11 @@ const books = () => {
   if (!auth.currentUser) throw new Error('Please sign in first.');
   return collection(db, 'users', auth.currentUser.uid, 'books');
 };
-const fromDoc = (snapshot) => ({ id: snapshot.id, ...snapshot.data() });
+const fromDoc = (snapshot) => {
+  const book = { id: snapshot.id, ...snapshot.data() };
+  shareCache.set(book.id, book.shares ?? []);
+  return book;
+};
 
 function withTimeout(promise, ms) {
   let timer;
@@ -176,6 +273,11 @@ async function driveFetch(url, options = {}, retry = true) {
     throw new Error(`${body.error?.message ?? res.statusText} (Drive ${res.status})`);
   }
   return res.status === 204 ? null : res.json().catch(() => null);
+}
+
+async function stopLinkAccess(fileId) {
+  try { await driveFetch(`${DRIVE}/files/${fileId}/permissions/anyoneWithLink`, { method: 'DELETE' }); }
+  catch (err) { if (!/404/.test(err.message)) throw err; }
 }
 
 async function ensureFolder() {

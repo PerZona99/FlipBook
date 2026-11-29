@@ -41,9 +41,11 @@ function forgetPending(id, keys) {
 }
 
 export class Reader {
-  constructor(openPdf, updateBook) {
+  constructor(openPdf, updateBook, downloadBook) {
     this.openPdf = openPdf;
     this.updateBook = updateBook;
+    this.downloadBook = downloadBook;
+    this.readOnly = false;
     this.session = 0;
     this.saveQueue = Promise.resolve();
     this.view = { scale: 1, x: 0, y: 0 };
@@ -104,6 +106,7 @@ export class Reader {
       this.saveNote(note, editingId);
     };
     $('videoToggle').onclick = () => this.openVideoDialog();
+    $('downloadButton').onclick = () => this.downloadPdf();
     $('cancelVideo').onclick = () => $('videoDialog').close();
     $('videoUrl').oninput = () => $('videoUrl').setCustomValidity('');
     $('videoPage').oninput = () => $('videoPage').setCustomValidity('');
@@ -190,6 +193,7 @@ export class Reader {
   }
 
   selectionChanged() {
+    if (this.readOnly) return;
     if ($('reader').hidden || $('noteDialog').open || $('videoDialog').open) return;
     const selection = document.getSelection();
     const quote = selection?.toString().trim();
@@ -233,6 +237,12 @@ export class Reader {
    */
   async persistPatch(patch) {
     if (!this.book) return;
+    if (this.readOnly) { // a visitor with a link: only the page they are on is remembered, on this device
+      if ('lastPage' in patch) {
+        try { localStorage.setItem(`flipbook.viewer.${this.book.shareToken}`, String(patch.lastPage)); } catch { /* ignore */ }
+      }
+      return;
+    }
     const id = this.book.id;
     this.book = { ...this.book, ...patch };
     this.refreshMarks();
@@ -283,6 +293,7 @@ export class Reader {
   }
 
   async toggleBookmark() {
+    if (this.readOnly) return;
     if (!this.book || !this.page) return;
     const bookmarks = this.book.bookmarks ?? [];
     const visible = this.visiblePages();
@@ -447,6 +458,7 @@ export class Reader {
   // Videos ---------------------------------------------------------------
 
   openVideoDialog() {
+    if (this.readOnly) return;
     if (!this.pdf || !this.book) return;
     $('videoUrl').value = '';
     $('videoUrl').setCustomValidity('');
@@ -477,6 +489,7 @@ export class Reader {
   }
 
   removeVideo(id) {
+    if (this.readOnly) return;
     return this.persistPatch({ videos: (this.book?.videos ?? []).filter((video) => video.id !== id) });
   }
 
@@ -535,6 +548,7 @@ export class Reader {
   }
 
   fitVideoRatio(id) {
+    if (this.readOnly) return;
     const video = (this.book?.videos ?? []).find((item) => item.id === id);
     if (!video) return;
     const height = ratioHeight(video.width, this.ratio);
@@ -544,6 +558,7 @@ export class Reader {
 
   /** Moves or resizes a video with the mouse or a finger. Sizes are fractions of the page. */
   dragVideo(e, box, id, mode, handle) {
+    if (this.readOnly) return;
     const start = (this.book?.videos ?? []).find((video) => video.id === id);
     const pageBox = box.parentElement?.getBoundingClientRect();
     if (!start || !pageBox?.width) return;
@@ -570,6 +585,17 @@ export class Reader {
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', finish);
     handle.addEventListener('pointercancel', finish);
+  }
+
+  async downloadPdf() {
+    if (!this.book) return;
+    $('status').textContent = 'Preparing the download...';
+    try {
+      await this.downloadBook(this.book);
+      $('status').textContent = '';
+    } catch (err) {
+      $('status').textContent = `Could not download: ${err.message}`;
+    }
   }
 
   toggleFullscreen() {
@@ -725,6 +751,8 @@ export class Reader {
 
   async open(book) {
     this.close();
+    this.readOnly = Boolean(book.viewer);
+    $('reader').classList.toggle('viewer', this.readOnly);
     this.placeMain();
     const session = this.session;
     $('title').textContent = book.title;
@@ -734,7 +762,7 @@ export class Reader {
       const pdf = await this.task.promise;
       const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
       if (session !== this.session) return;
-      const pending = loadPending(book.id);
+      const pending = book.viewer ? null : loadPending(book.id);
       this.pdf = pdf;
       this.book = pending ? { ...book, ...pending } : book;
       this.ratio = first.width / first.height;
@@ -761,6 +789,8 @@ export class Reader {
       saved = this.persistPatch({ lastPage: this.page }).catch(() => {});
     }
     this.book = null;
+    this.readOnly = false;
+    $('reader').classList.remove('viewer');
     this.session++;
     clearTimeout(this.tapTimer);
     this.task?.destroy();
