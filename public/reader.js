@@ -730,7 +730,7 @@ export class Reader {
     $('title').textContent = book.title;
     $('status').textContent = 'Opening...';
     try {
-      this.task = this.openPdf(`/api/books/${book.id}/pdf`);
+      this.task = this.openPdf(book);
       const pdf = await this.task.promise;
       const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
       if (session !== this.session) return;

@@ -1,36 +1,36 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { Reader } from './reader.js';
+import { store, isConfigured } from './store.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-export const openPdf = (url) => pdfjs.getDocument({
-  url, cMapUrl: './vendor/cmaps/', cMapPacked: true,
+const PDF_OPTIONS = {
+  cMapUrl: './vendor/cmaps/', cMapPacked: true,
   standardFontDataUrl: './vendor/standard_fonts/', wasmUrl: './vendor/wasm/', iccUrl: './vendor/iccs/',
-});
+};
+
+/**
+ * Opens a book's PDF from the reader's Google Drive. Returns { promise, destroy } like a pdf.js loading
+ * task, because the Drive token has to be fetched first.
+ */
+export function openPdf(book) {
+  let task = null;
+  let cancelled = false;
+  const promise = (async () => {
+    const source = await store.pdfSource(book);
+    if (cancelled) throw new Error('Cancelled');
+    task = pdfjs.getDocument({ ...source, ...PDF_OPTIONS });
+    return task.promise;
+  })();
+  return { promise, destroy: async () => { cancelled = true; await task?.destroy(); } };
+}
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $('message').textContent = text; };
 let books = [];
 
-async function api(path, options) {
-  const res = await fetch(`/api/books${path}`, options).catch(() => {
-    throw new Error('Cannot reach Flipbook. Is it still running?');
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${body.error ?? res.statusText} (${options?.method ?? 'GET'} ${res.status})`);
-  return body;
-}
-
-function updateBook(id, patch) {
-  return api(`/${id}`, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
-}
-
 async function refresh() {
-  try { books = await api(''); render(); } catch (err) { say(err.message); }
+  try { books = await store.list(); render(); } catch (err) { say(err.message); }
 }
 
 function render() {
@@ -39,9 +39,8 @@ function render() {
   $('shelf').replaceChildren(...shown.map((book) => {
     const li = document.createElement('li');
     const open = Object.assign(document.createElement('button'), { className: 'open', ariaLabel: `Read ${book.title}` });
-    const img = Object.assign(new Image(), { src: `/api/books/${book.id}/cover`, alt: '' });
-    img.onerror = () => img.replaceWith('No cover');
-    open.append(img);
+    if (book.cover) open.append(Object.assign(new Image(), { src: book.cover, alt: '' }));
+    else open.append('No cover');
     open.onclick = () => { location.hash = book.id; };
     const name = Object.assign(document.createElement('span'), { className: 'name', textContent: book.title });
     const resume = Number.isSafeInteger(book.lastPage) && book.lastPage > 1
@@ -50,8 +49,8 @@ function render() {
     const remove = Object.assign(document.createElement('button'), { className: 'remove', ariaLabel: `Remove ${book.title}` });
     remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Remove</span>';
     remove.onclick = async () => {
-      if (!confirm(`Remove "${book.title}"? This deletes Flipbook's copy of the PDF.`)) return;
-      try { await api(`/${book.id}`, { method: 'DELETE' }); } catch (err) { say(err.message); }
+      if (!confirm(`Remove "${book.title}"? This also deletes its PDF from the Flipbook folder in your Google Drive.`)) return;
+      try { await store.remove(book); } catch (err) { say(err.message); }
       refresh();
     };
     const rename = Object.assign(document.createElement('button'), { className: 'rename', ariaLabel: `Rename ${book.title}` });
@@ -79,7 +78,7 @@ function startRename(book, nameElement) {
     finished = true;
     const title = input.value.trim();
     if (save && title && title !== book.title) {
-      try { await updateBook(book.id, { title }); } catch (err) { say(err.message); }
+      try { await store.update(book.id, { title }); } catch (err) { say(err.message); }
     }
     await refresh();
   };
@@ -93,30 +92,24 @@ function startRename(book, nameElement) {
   input.select();
 }
 
-function upload(file) {
-  return new Promise((done, fail) => {
-    const xhr = new XMLHttpRequest(); // XHR, because fetch cannot report upload progress
-    xhr.open('POST', `/api/books?title=${encodeURIComponent(file.name.replace(/\.pdf$/i, ''))}`);
-    xhr.upload.onprogress = (e) => { $('progress').value = e.loaded / e.total; };
-    xhr.onload = () => {
-      const body = JSON.parse(xhr.responseText);
-      xhr.status === 201 ? done(body) : fail(new Error(body.error));
-    };
-    xhr.onerror = () => fail(new Error('Upload failed. Is Flipbook still running?'));
-    xhr.send(file);
-  });
-}
-
-/** Renders page 1 as the cover. Also catches PDFs that cannot be opened. */
-async function makeCover(id) {
-  const task = openPdf(`/api/books/${id}/pdf`);
+/**
+ * Reads the PDF on this device: checks it opens and renders page 1 as the cover. Doing this before the
+ * upload means broken or locked PDFs never reach Drive.
+ */
+async function prepare(file) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const task = pdfjs.getDocument({ data, ...PDF_OPTIONS });
   try {
     const page = await (await task.promise).getPage(1);
-    const viewport = page.getViewport({ scale: 360 / page.getViewport({ scale: 1 }).width });
+    const viewport = page.getViewport({ scale: 260 / page.getViewport({ scale: 1 }).width });
     const canvas = Object.assign(document.createElement('canvas'), { width: viewport.width, height: viewport.height });
     await page.render({ canvas, viewport }).promise;
-    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
-    await api(`/${id}/cover`, { method: 'PUT', body: blob });
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.75));
+  } catch (err) {
+    if (err.name === 'PasswordException') throw new Error('Encrypted PDFs are not supported yet');
+    if (err.name === 'InvalidPDFException') throw new Error('This file is not a readable PDF');
+    console.warn('Cover failed', err);
+    return null; // the book can still be read without a cover
   } finally { await task.destroy(); }
 }
 
@@ -128,15 +121,8 @@ async function addFiles(files) {
     $('progress').value = 0;
     try {
       if (file.size > 100 * 1024 * 1024) throw new Error('File is larger than 100 MB');
-      const book = await upload(file);
-      try { await makeCover(book.id); }
-      catch (err) {
-        if (err.name === 'PasswordException' || err.name === 'InvalidPDFException') {
-          await api(`/${book.id}`, { method: 'DELETE' });
-          throw new Error(err.name === 'PasswordException' ? 'Encrypted PDFs are not supported yet' : 'The PDF is damaged');
-        }
-        console.warn('Cover failed', err);
-      }
+      const cover = await prepare(file);
+      await store.add(file, file.name.replace(/\.pdf$/i, ''), cover, (fraction) => { $('progress').value = fraction; });
     } catch (err) { problems.push(`${file.name}: ${err.message}`); }
   }
   $('progress').hidden = true;
@@ -148,7 +134,7 @@ async function addFiles(files) {
 $('file').onchange = (e) => addFiles([...e.target.files]);
 $('search').oninput = render;
 window.addEventListener('keydown', (e) => {
-  if (e.key === '/' && $('reader').hidden && !e.ctrlKey && !e.metaKey && !e.altKey &&
+  if (e.key === '/' && $('reader').hidden && !$('library').hidden && !e.ctrlKey && !e.metaKey && !e.altKey &&
       !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
     e.preventDefault();
     $('search').focus();
@@ -164,20 +150,61 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
 // A file dropped beside the box must not navigate away from the app.
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
 
-const reader = new Reader(openPdf, updateBook);
+// Pages and sign-in ---------------------------------------------------------------
+
+const reader = new Reader(openPdf, (id, patch) => store.update(id, patch));
 let routeRun = 0;
+let signedIn = false;
+
+function show(which) {
+  $('signin').hidden = which !== 'signin';
+  $('library').hidden = which !== 'library';
+  $('reader').hidden = which !== 'reader';
+}
+
 async function route() {
   const run = ++routeRun;
   const id = location.hash.slice(1);
-  // Wait until the page being left is saved, so the library and the next book show fresh data.
+  // Wait until the page being left is saved, so the next screen shows fresh data.
   await reader.close();
-  await refresh();
   if (run !== routeRun) return;
-  const book = books.find((b) => b.id === id);
-  $('library').hidden = Boolean(book);
-  $('reader').hidden = !book;
-  if (book) reader.open(book);
+  if (!signedIn) { show('signin'); return; }
+  if (id) {
+    let book = null;
+    try { book = await store.get(id); } catch (err) { say(err.message); }
+    if (run !== routeRun) return;
+    if (book) { show('reader'); reader.open(book); return; }
+    history.replaceState(null, '', location.pathname); // that book is gone, so go back to the library
+  }
+  show('library');
+  await refresh();
 }
+
 window.addEventListener('hashchange', route);
 $('back').onclick = () => { location.hash = ''; };
-route();
+
+$('signInButton').onclick = async () => {
+  $('signInButton').disabled = true;
+  $('signinMessage').textContent = '';
+  try { await store.signIn(); }
+  catch (err) { $('signinMessage').textContent = err.message; }
+  finally { $('signInButton').disabled = false; }
+};
+$('signOutButton').onclick = async () => { await reader.close(); await store.signOut(); };
+$('reconnectButton').onclick = async () => {
+  try { await store.reconnect(); } catch (err) { say(err.message); }
+};
+store.onReconnect = (needed) => { $('reconnect').hidden = !needed; };
+
+if (!isConfigured()) {
+  show('signin');
+  $('signInButton').disabled = true;
+  $('signinMessage').textContent = 'Setup needed: open public/config.js and replace the YOUR_ placeholders with your own Firebase and Google values.';
+} else {
+  store.onAuth((user) => {
+    signedIn = Boolean(user);
+    $('userName').textContent = user?.displayName || user?.email || '';
+    if (!signedIn) books = [];
+    route();
+  });
+}

@@ -269,3 +269,18 @@ dialog#videoDialog::backdrop { background: #15191599; backdrop-filter: blur(3px)
 
 .page { isolation: isolate; }
 .video-handle.nw { top: 3px; left: 3px; } .video-handle.ne { top: 3px; right: 3px; } .video-handle.sw { bottom: 3px; left: 3px; } .video-handle.se { right: 3px; bottom: 3px; }
+/* Sign-in and account */
+#signin { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
+.signin-card { display: flex; max-width: 430px; flex-direction: column; align-items: center; gap: 14px; padding: 34px 30px; border: 1px solid var(--line); border-radius: 22px; text-align: center; background: var(--card); box-shadow: 0 24px 70px #0002; }
+.signin-card h1 { margin: 0; font: 700 34px Georgia, serif; } .signin-card h1 span { color: var(--accent); }
+.signin-card p { margin: 0; color: var(--muted); line-height: 1.55; }
+.signin-card .signin-fine { font-size: 12px; }
+#signInButton { padding: 12px 22px; border: 0; border-radius: 999px; color: #fff; background: var(--green); font: 650 15px system-ui, sans-serif; cursor: pointer; }
+#signInButton:disabled { opacity: .6; cursor: wait; }
+#account { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 12px; }
+#account button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; color: inherit; background: transparent; font-size: 12px; cursor: pointer; }
+#userName { max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#reconnect { position: fixed; z-index: 60; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 8px 8px 16px; border-radius: 999px; color: #fff; background: #222; font-size: 13px; box-shadow: 0 8px 30px #0005; }
+#reconnect[hidden] { display: none; }
+#reconnect button { padding: 6px 12px; border: 0; border-radius: 999px; color: #222; background: #fff; font-weight: 650; cursor: pointer; }
+#signin[hidden] { display: none; }

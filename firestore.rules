@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Each signed-in person can only reach their own books.
+    match /users/{uid}/books/{bookId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.driveFileId is string
+        && request.resource.data.driveFileId.size() <= 200
+        && (!('cover' in request.resource.data)
+            || (request.resource.data.cover is string && request.resource.data.cover.size() <= 150000))
+        && (!('lastPage' in request.resource.data) || request.resource.data.lastPage is int)
+        && (!('bookmarks' in request.resource.data)
+            || (request.resource.data.bookmarks is list && request.resource.data.bookmarks.size() <= 2000))
+        && (!('annotations' in request.resource.data)
+            || (request.resource.data.annotations is list && request.resource.data.annotations.size() <= 2000))
+        && (!('videos' in request.resource.data)
+            || (request.resource.data.videos is list && request.resource.data.videos.size() <= 200));
+    }
+  }
+}

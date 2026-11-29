@@ -7,9 +7,21 @@
   <title>Flipbook — your reading room</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <main id="library">
+  <section id="signin" hidden>
+    <div class="signin-card">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c4.2-.8 7.8.1 11 2.8v15c-3.2-2.7-6.8-3.6-11-2.8v-15Z" /><path d="M27 7.5c-4.2-.8-7.8.1-11 2.8v15c3.2-2.7 6.8-3.6 11-2.8v-15Z" /></svg></span>
+      <h1>flipbook<span>.</span></h1>
+      <p>Read your PDFs as page-turning books, with bookmarks, highlights, notes and videos.</p>
+      <button id="signInButton" type="button">Continue with Google</button>
+      <p id="signinMessage" role="status"></p>
+      <p class="signin-fine">Your PDFs are saved in your own Google Drive, in a folder called Flipbook. Flipbook can only see files it created itself, never the rest of your Drive.</p>
+    </div>
+  </section>
+  <p id="reconnect" hidden>Google Drive needs to be reconnected. <button id="reconnectButton" type="button">Reconnect</button></p>
+  <main id="library" hidden>
     <header>
       <a class="brand" href="#" aria-label="Flipbook library">
         <span class="brand-mark" aria-hidden="true">
@@ -25,13 +37,14 @@
         <input id="search" type="search" placeholder="Find a book" aria-label="Search titles">
         <kbd>/</kbd>
       </label>
+      <div id="account"><span id="userName"></span><button id="signOutButton" type="button">Sign out</button></div>
     </header>
 
     <section class="intro" aria-labelledby="welcome">
       <div>
         <p class="eyebrow"><span class="eyebrow-dot"></span> YOUR PERSONAL LIBRARY</p>
         <h1 id="welcome">A little room<br>for big ideas.</h1>
-        <p class="intro-copy">Keep your favorite pages close. Your books stay right here on your device.</p>
+        <p class="intro-copy">Keep your favorite pages close. Your books live in your own Google Drive and follow you to any device.</p>
       </div>
       <div class="intro-art" aria-hidden="true">
         <span class="sun"></span>
@@ -46,7 +59,7 @@
       <span class="upload-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
       </span>
-      <span class="drop-copy"><strong>Add to your shelf</strong><span>Drop PDFs here, or choose from your device</span></span>
+      <span class="drop-copy"><strong>Add to your shelf</strong><span>Drop PDFs here, or choose from your device. They are saved to your Drive.</span></span>
       <span class="choose-button">Choose PDFs <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
       <span class="limit">PDF · up to 100 MB each</span>
       <progress id="progress" max="1" hidden></progress>
@@ -58,7 +71,7 @@
       <span class="shelf-rule" aria-hidden="true"></span>
     </div>
     <ul id="shelf"></ul>
-    <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16 5v4.3c0 3.8-2.5 6.4-6 8.2-3.5-1.8-6-4.4-6-8.2V5l6-2.5Z"/><path d="m7.5 9.8 1.7 1.7 3.5-3.7"/></svg> Your PDFs are stored locally. Only add files you have the right to use.</p>
+    <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16 5v4.3c0 3.8-2.5 6.4-6 8.2-3.5-1.8-6-4.4-6-8.2V5l6-2.5Z"/><path d="m7.5 9.8 1.7 1.7 3.5-3.7"/></svg> Your PDFs are stored in your own Google Drive. Only add files you have the right to use.</p>
   </main>
 
   <section id="reader" hidden>
